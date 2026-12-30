@@ -7,6 +7,8 @@ struct Index {
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private game: Game = new Game();
   private timerId: number = -1;
+  private pageVisible: boolean = false;
+  private canvasReady: boolean = false;
   private lastTick: number = 0;
   @State uiState: number = GameState.MENU;
   @State selectedTrack: number = 0;
@@ -14,7 +16,22 @@ struct Index {
   @State resultTime: string = '';
   @State resultBest: string = '';
 
+  onPageShow(): void {
+    this.pageVisible = true;
+    this.startLoop();
+  }
+
+  onPageHide(): void {
+    this.pageVisible = false;
+    this.stopLoop();
+  }
+
   aboutToDisappear(): void {
+    this.canvasReady = false;
+    this.stopLoop();
+  }
+
+  private stopLoop(): void {
     if (this.timerId >= 0) {
       clearInterval(this.timerId);
       this.timerId = -1;
@@ -22,6 +39,9 @@ struct Index {
   }
 
   private startLoop(): void {
+    if (!this.pageVisible || !this.canvasReady || this.timerId >= 0) {
+      return;
+    }
     this.lastTick = Date.now();
     this.timerId = setInterval(() => {
       const now: number = Date.now();
@@ -35,6 +55,10 @@ struct Index {
       const h: number = this.ctx.height;
       if (w > 0 && h > 0) {
         this.game.render(this.ctx, w, h);
+        // 静态界面保留当前帧，等用户操作或画布重新就绪后再绘制。
+        if (this.game.state !== GameState.COUNTDOWN && this.game.state !== GameState.RACING) {
+          this.stopLoop();
+        }
       }
       if (this.uiState !== this.game.state) {
         if (this.game.state === GameState.FINISHED) {
@@ -74,9 +98,8 @@ struct Index {
         .width('100%')
         .height('100%')
         .onReady(() => {
-          if (this.timerId < 0) {
-            this.startLoop();
-          }
+          this.canvasReady = true;
+          this.startLoop();
         })
 
       // ---------- 主菜单 ----------
@@ -131,6 +154,7 @@ struct Index {
             .margin({ top: 22 })
             .onClick(() => {
               this.game.startRace(this.selectedTrack);
+              this.startLoop();
             })
         }
         .width('100%')
@@ -202,6 +226,7 @@ struct Index {
             .fontWeight(FontWeight.Bold)
             .onClick(() => {
               this.game.resume();
+              this.startLoop();
             })
           Button('返回主菜单')
             .width(180)
@@ -209,6 +234,7 @@ struct Index {
             .fontColor('#ffffff')
             .onClick(() => {
               this.game.quitToMenu();
+              this.startLoop();
             })
         }
         .width('100%')
@@ -238,12 +264,14 @@ struct Index {
               .fontWeight(FontWeight.Bold)
               .onClick(() => {
                 this.game.startRace(this.selectedTrack);
+                this.startLoop();
               })
             Button('返回主菜单')
               .backgroundColor('#4a4a6a')
               .fontColor('#ffffff')
               .onClick(() => {
                 this.game.quitToMenu();
+                this.startLoop();
               })
           }
           .margin({ top: 16 })
